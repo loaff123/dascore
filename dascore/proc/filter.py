@@ -101,6 +101,13 @@ def _get_sos(sr, filt_min, filt_max, corners):
     return zpk2sos(z, p, k)
 
 
+def _prepare_for_padding(data):
+    """Avoid integer overflow in SciPy's odd extension (2 * edge - sample)."""
+    if np.issubdtype(data.dtype, np.integer):
+        return data.astype(np.float64)
+    return data
+
+
 @patch_function()
 def pass_filter(
     patch: PatchType, corners: int = 4, zerophase: bool = True, **kwargs
@@ -113,7 +120,8 @@ def pass_filter(
     corners
         The number of corners for the filter. Default is 4.
     zerophase
-        If True, apply the filter twice.
+        If True, apply the filter twice. Integer data are converted to
+        float64 before padding to avoid overflow at the edges.
     **kwargs
         Used to specify the dimension and frequency, wavelength, or equivalent
         limits.
@@ -150,7 +158,7 @@ def pass_filter(
     if patch.data.dtype == np.float32:
         sos = sos.astype(np.float32, copy=False)
     if zerophase:
-        out = sosfiltfilt(sos, patch.data, axis=axis)
+        out = sosfiltfilt(sos, _prepare_for_padding(patch.data), axis=axis)
     else:
         out = sosfilt(sos, patch.data, axis=axis)
     return patch.new(data=out)
@@ -274,7 +282,8 @@ def notch_filter(patch: PatchType, q: float, **kwargs) -> PatchType:
 
     A notch filter is a band-stop filter with a narrow bandwidth (high quality factor).
     It rejects a narrow frequency band and leaves the rest of the spectrum
-    little changed.
+    little changed. Integer data are converted to float64 before padding
+    to avoid overflow at the edges.
 
     Parameters
     ----------
@@ -330,7 +339,7 @@ def notch_filter(patch: PatchType, q: float, **kwargs) -> PatchType:
             msg = f"possible filter values are in [0, {nyquist}] you passed {w0}"
             raise FilterValueError(msg)
         b, a = iirnotch(w0, Q=q, fs=sr)
-        data = filtfilt(b, a, data, axis=axis)
+        data = filtfilt(b, a, _prepare_for_padding(data), axis=axis)
     return dc.Patch.from_parts(data, patch.coords, patch.attrs)
 
 

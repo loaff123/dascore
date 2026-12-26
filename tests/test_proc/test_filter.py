@@ -192,6 +192,26 @@ class TestPassFilter:
         assert not np.any(pd.isnull(out.data))
 
 
+class TestIntegerFilterPadding:
+    """Check filters that extend the signal at both ends."""
+
+    @pytest.mark.parametrize("dtype, peak", [(np.int16, 20_000), (np.uint16, 40_000)])
+    @pytest.mark.parametrize(
+        "method, kwargs",
+        [("pass_filter", {"time": (1, 10)}), ("notch_filter", {"time": 10, "q": 30})],
+    )
+    def test_integer_edges(self, dtype, peak, method, kwargs):
+        """Reflecting the signal about either endpoint exceeds the dtype range."""
+        data = np.zeros(100, dtype=dtype)
+        data[[0, -1]] = peak
+        coords = {"time": np.arange(data.size) / 200}
+        patch = dc.Patch(data=data, coords=coords, dims=("time",))
+        floating = patch.update(data=data.astype(np.float64))
+        actual = getattr(patch, method)(**kwargs)
+        expected = getattr(floating, method)(**kwargs)
+        np.testing.assert_allclose(actual.data, expected.data)
+
+
 class TestSobelFilter:
     """Simple tests to make sure Sobel filter runs."""
 
